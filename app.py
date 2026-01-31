@@ -1,9 +1,14 @@
 import streamlit as st
 
+
 from utils.text_utils import clean_text, TextValidationError
 from services.prompt_router import get_prompt_template, UnsupportedDocumentTypeError
-from services.llm_client import call_llm, LLMClientError
-from services.response_parser import parse_llm_response, ResponseParsingError
+from utils.api_client import (
+    call_summarizer_api,
+    call_summarizer_api_with_file,
+    APICallError
+)
+
 
 import os
 print("RUNNING FILE:", os.path.abspath(__file__))
@@ -18,21 +23,44 @@ st.set_page_config(
 
 st.title("🧠 Smart AI Summarizer")
 st.write("Summarize emails and articles into clear, structured insights using AI.")
-
-
-# -------------------------------
-# USER INPUT
-# -------------------------------
 doc_type = st.selectbox(
     "Select document type",
     ["Email", "Article"]
 )
 
-user_text = st.text_area(
-    "Paste your content here",
-    height=250,
-    placeholder="Paste email or article text here..."
+input_mode = st.radio(
+    "Choose input type",
+    ["Paste Text", "Upload PDF"]
 )
+
+# -------------------------------
+# USER INPUT
+# -------------------------------
+# doc_type = st.selectbox(
+#     "Select document type",
+#     ["Email", "Article"]
+# )
+
+# user_text = st.text_area(
+#     "Paste your content here",
+#     height=250,
+#     placeholder="Paste email or article text here..."
+# )
+uploaded_file = None
+user_text = ""
+
+if input_mode == "Paste Text":
+    user_text = st.text_area(
+        "Paste your content here",
+        height=250,
+        placeholder="Paste email or article text here..."
+    )
+else:
+    uploaded_file = st.file_uploader(
+        "Upload a PDF file",
+        type=["pdf"]
+    )
+
 
 analyze_button = st.button("Analyze")
 
@@ -42,51 +70,47 @@ analyze_button = st.button("Analyze")
 # -------------------------------
 if analyze_button:
     try:
-        # 1. Clean input
-        cleaned_text = clean_text(user_text)
-
-        # 2. Build prompt
-        prompt_template = get_prompt_template(doc_type)
-        prompt = prompt_template.format(input_text=cleaned_text)
-
-        # 3. Call LLM
         with st.spinner("Analyzing content..."):
-            raw_response = call_llm(prompt)
 
-        # 4. Parse JSON response (ONCE)
-        parsed_output = parse_llm_response(raw_response, doc_type)
+            if input_mode == "Paste Text":
+                cleaned_text = clean_text(user_text)
+                result = call_summarizer_api(doc_type, cleaned_text)
+
+            else:
+                if uploaded_file is None:
+                    st.warning("Please upload a PDF file.")
+                    st.stop()
+
+                result = call_summarizer_api_with_file(
+                    doc_type,
+                    uploaded_file
+                )
 
         st.success("Analysis Complete")
 
-        # ---------------- COMMON OUTPUT ----------------
+        # -------- Summary --------
         st.subheader("📄 Summary")
-        st.write(parsed_output.get("summary", ""))
+        st.write(result["summary"])
 
+        # -------- Key Points --------
         st.subheader("📌 Key Points")
-        for point in parsed_output.get("key_points", []):
+        for point in result["key_points"]:
             st.write(f"- {point}")
 
-        # ---------------- EMAIL ONLY ----------------
+        # -------- Email-only --------
         if doc_type.lower() == "email":
             st.subheader("🧭 Action Items")
-            for action in parsed_output.get("action_items", []):
+            for action in result["action_items"]:
                 st.write(f"- {action}")
 
             st.subheader("🚨 Urgency Level")
-            st.write(parsed_output.get("urgency_level", ""))
+            st.write(result["urgency_level"])
 
-    # ---------------- ERROR HANDLING ----------------
     except TextValidationError as e:
         st.warning(str(e))
 
-    except UnsupportedDocumentTypeError as e:
+    except APICallError as e:
         st.error(str(e))
-
-    except ResponseParsingError as e:
-        st.error(str(e))
-
-    except LLMClientError as e:
-        st.error(f"AI Error: {str(e)}")
 
     except Exception as e:
-        st.error(f"Unexpected error: {repr(e)}")
+        st.error(f"Unexpected error: {str(e)}")

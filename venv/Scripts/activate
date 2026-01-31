@@ -38,7 +38,7 @@ deactivate () {
 # unset irrelevant variables
 deactivate nondestructive
 
-VIRTUAL_ENV="C:\Users\RITHESH\Downloads\smart_summarizer\venv"
+VIRTUAL_ENV="C:\Users\RITHESH\Downloads\P1-smart_summarizer\venv"
 export VIRTUAL_ENV
 
 _OLD_VIRTUAL_PATH="$PATH"
