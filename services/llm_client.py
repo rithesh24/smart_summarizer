@@ -55,7 +55,7 @@ def call_llm(prompt: str) -> str:
         
         
         if not response or not response.content:
-            raise LLMClientError("Empty respponse from LLM.")
+            raise LLMClientError("Empty response from LLM.")
         return response.content.strip()
     
     
